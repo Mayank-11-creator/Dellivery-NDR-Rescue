@@ -7,6 +7,9 @@ function App() {
   const [selectedAwb, setSelectedAwb] = useState("");
 const [recommendation, setRecommendation] = useState(null);
 const [recommendationError, setRecommendationError] = useState("");
+const [customerMessage, setCustomerMessage] = useState("");
+const [customerReply, setCustomerReply] = useState(null);
+const [customerReplyError, setCustomerReplyError] = useState("");
   const [search, setSearch] = useState("");
   const [reasonFilter, setReasonFilter] = useState("ALL");
   const [loading, setLoading] = useState(true);
@@ -61,6 +64,27 @@ const getRecommendation = async () => {
     setRecommendation(data);
   } catch (error) {
     setRecommendationError(error.message);
+  }
+};
+const generateCustomerReply = async () => {
+  if (!customerMessage.trim()) return;
+
+  setCustomerReply(null);
+  setCustomerReplyError("");
+
+  try {
+    const response = await fetch(
+      `http://localhost:8000/customer-reply/response?message=${encodeURIComponent(customerMessage)}`
+    );
+
+    if (!response.ok) {
+      throw new Error("Could not generate customer response");
+    }
+
+    const data = await response.json();
+    setCustomerReply(data);
+  } catch (error) {
+    setCustomerReplyError(error.message);
   }
 };
 const filteredShipments = shipments.filter((shipment) => {
@@ -237,6 +261,47 @@ const filteredShipments = shipments.filter((shipment) => {
                 <p className="subtitle">
                   {recommendation.recommendation.message}
                 </p>
+              </div>
+            </div>
+          )}
+        </section>
+         <section className="content">
+          <h2>Customer Response Generator</h2>
+          <p className="subtitle">
+            Understand customer messages and generate suitable WhatsApp replies.
+          </p>
+
+          <div className="filters">
+            <input
+              type="text"
+              placeholder="Enter customer message..."
+              value={customerMessage}
+              onChange={(e) => {
+                setCustomerMessage(e.target.value);
+                setCustomerReply(null);
+                setCustomerReplyError("");
+              }}
+            />
+
+            <button onClick={generateCustomerReply}>
+              Generate Reply
+            </button>
+          </div>
+
+          {customerReplyError && (
+            <p>{customerReplyError}</p>
+          )}
+
+          {customerReply && (
+            <div className="reason-row">
+              <div>
+                <p className="subtitle">Detected Customer Intent</p>
+                <strong>{customerReply.detected_intent}</strong>
+
+                <p className="subtitle" style={{ marginTop: "15px" }}>
+                  Recommended WhatsApp Reply
+                </p>
+                <p>{customerReply.recommended_response}</p>
               </div>
             </div>
           )}
