@@ -4,6 +4,9 @@ import "./App.css";
 function App() {
   const [summary, setSummary] = useState(null);
   const [shipments, setShipments] = useState([]);
+  const [selectedAwb, setSelectedAwb] = useState("");
+const [recommendation, setRecommendation] = useState(null);
+const [recommendationError, setRecommendationError] = useState("");
   const [search, setSearch] = useState("");
   const [reasonFilter, setReasonFilter] = useState("ALL");
   const [loading, setLoading] = useState(true);
@@ -39,8 +42,28 @@ function App() {
   if (error) return <h2>{error}</h2>;
 
   const reasons = summary.reason_summary || {};
+const getRecommendation = async () => {
+  if (!selectedAwb) return;
 
-  const filteredShipments = shipments.filter((shipment) => {
+  setRecommendation(null);
+  setRecommendationError("");
+
+  try {
+    const response = await fetch(
+      `http://localhost:8000/shipments/${selectedAwb}/recommendation`
+    );
+
+    if (!response.ok) {
+      throw new Error("Could not get recommendation");
+    }
+
+    const data = await response.json();
+    setRecommendation(data);
+  } catch (error) {
+    setRecommendationError(error.message);
+  }
+};
+const filteredShipments = shipments.filter((shipment) => {
     const matchesSearch =
       shipment.awb?.toLowerCase().includes(search.toLowerCase()) ||
       shipment.brand?.toLowerCase().includes(search.toLowerCase());
@@ -172,6 +195,51 @@ function App() {
               </tbody>
             </table>
           </div>
+        </section>
+        <section className="content">
+          <h2>Rescue Center</h2>
+          <p className="subtitle">
+            Get intelligent rescue recommendations for failed shipments.
+          </p>
+
+          <div className="filters">
+            <select
+              value={selectedAwb}
+              onChange={(e) => {
+                setSelectedAwb(e.target.value);
+                setRecommendation(null);
+                setRecommendationError("");
+              }}
+            >
+              <option value="">Select a shipment</option>
+              {shipments.map((shipment) => (
+                <option key={shipment.ndr_id} value={shipment.awb}>
+                  {shipment.awb} - {shipment.brand}
+                </option>
+              ))}
+            </select>
+
+            <button onClick={getRecommendation}>
+              Get Recommendation
+            </button>
+          </div>
+
+          {recommendationError && (
+            <p>{recommendationError}</p>
+          )}
+
+          {recommendation && (
+            <div className="reason-row">
+              <div>
+                <strong>
+                  {recommendation.recommendation.action}
+                </strong>
+                <p className="subtitle">
+                  {recommendation.recommendation.message}
+                </p>
+              </div>
+            </div>
+          )}
         </section>
       </main>
     </div>
