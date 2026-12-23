@@ -229,3 +229,22 @@ def ndr_recommendation(reason_code: str):
         "reason_code": reason_code,
         "recommendation": recommendation
     }
+@app.get("/shipments/{awb}/recommendation")
+def shipment_recommendation(awb: str):
+    shipment = get_shipment(awb)
+
+    if shipment.get("message") == "Shipment not found":
+        return {
+            "message": "Shipment not found"
+        }
+
+    reason_code = shipment.get("reason_code")
+
+    recommendation = get_rescue_recommendation(reason_code)
+
+    return {
+        "awb": awb,
+        "ndr_id": shipment.get("ndr_id"),
+        "reason_code": reason_code,
+        "recommendation": recommendation
+    }
