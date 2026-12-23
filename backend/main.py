@@ -26,6 +26,7 @@ def tms_status():
 BASE_DIR = Path(__file__).resolve().parent.parent
 NDR_FILE = BASE_DIR / "ndr_events.jsonl"
 RETRY_FILE = BASE_DIR / "retry_bookings.json"
+REMINDER_FILE = BASE_DIR / "reminder_status.json"
 
 
 @app.get("/")
@@ -358,3 +359,50 @@ def create_retry_booking(awb: str, delivery_date: str, slot: str):
 @app.get("/create-retry-booking")
 def create_retry_booking_api(awb: str, delivery_date: str, slot: str):
     return create_retry_booking(awb, delivery_date, slot)
+@app.get("/handle-no-reply")
+def handle_no_reply(awb: str):
+    if REMINDER_FILE.exists():
+        with open(REMINDER_FILE, "r", encoding="utf-8") as file:
+            records = json.load(file)
+    else:
+        records = []
+
+    for record in records:
+        if record["awb"] == awb:
+
+            if record["escalated"]:
+                return {
+                    "awb": awb,
+                    "action": "ALREADY_ESCALATED",
+                    "message": "This shipment is already escalated to operations."
+                }
+
+            record["escalated"] = True
+            record["status"] = "ESCALATED_TO_OPERATIONS"
+
+            with open(REMINDER_FILE, "w", encoding="utf-8") as file:
+                json.dump(records, file, indent=4)
+
+            return {
+                "awb": awb,
+                "action": "ESCALATE_TO_OPERATIONS",
+                "message": "Customer did not reply after the reminder. Operations team should take over."
+            }
+
+    new_record = {
+        "awb": awb,
+        "reminder_sent": True,
+        "escalated": False,
+        "status": "REMINDER_SENT"
+    }
+
+    records.append(new_record)
+
+    with open(REMINDER_FILE, "w", encoding="utf-8") as file:
+        json.dump(records, file, indent=4)
+
+    return {
+        "awb": awb,
+        "action": "SEND_ONE_REMINDER",
+        "message": "Send one reminder to the customer."
+    }
