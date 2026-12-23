@@ -145,3 +145,31 @@ async def get_tms_ndr():
         )
 
     return response.json()
+
+
+@app.get("/tms/ndr-summary")
+async def tms_ndr_summary():
+    headers = {
+        "Authorization": f"Bearer {TMS_API_KEY.strip()}"
+    }
+
+    params = {
+        "status": "open",
+        "page": 1,
+        "per_page": 50
+    }
+
+    async with httpx.AsyncClient() as client:
+        response = await client.get(
+            f"{TMS_BASE_URL}/v1/ndr",
+            headers=headers,
+            params=params,
+            timeout=30
+        )
+
+    data = response.json()
+
+    return {
+        "total_events": len(data.get("data", [])),
+        "events": data.get("data", [])
+    }
