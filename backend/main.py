@@ -5,6 +5,7 @@ from dotenv import load_dotenv
 import os
 import httpx
 import asyncio
+from datetime import date, timedelta
 
 load_dotenv()
 
@@ -297,3 +298,25 @@ def customer_reply_response(message: str):
         "detected_intent": intent,
         "recommended_response": response
     }
+def validate_delivery_slot(delivery_date: str, slot: str):
+    try:
+        selected_date = date.fromisoformat(delivery_date)
+    except ValueError:
+        return {"valid": False, "message": "Invalid date format. Use YYYY-MM-DD."}
+
+    today = date.today()
+    latest_date = today + timedelta(days=3)
+
+    if selected_date.weekday() == 6:
+        return {"valid": False, "message": "Sunday delivery is not available."}
+
+    if selected_date < today or selected_date > latest_date:
+        return {"valid": False, "message": "Choose a date from today to the next 3 days."}
+
+    if slot.lower() not in ["morning", "afternoon", "evening"]:
+        return {"valid": False, "message": "Choose morning, afternoon, or evening."}
+
+    return {"valid": True, "message": "Delivery slot is valid."}
+@app.get("/validate-delivery-slot")
+def validate_delivery_slot_api(delivery_date: str, slot: str):
+    return validate_delivery_slot(delivery_date, slot)
