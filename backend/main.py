@@ -127,7 +127,7 @@ def get_paginated_events(page: int = 1, per_page: int = 10):
 @app.get("/tms/ndr")
 async def get_tms_ndr():
     headers = {
-        "Authorization": f"Bearer {TMS_API_KEY}"
+        "Authorization": f"Bearer {TMS_API_KEY.strip()}"
     }
 
     params = {
