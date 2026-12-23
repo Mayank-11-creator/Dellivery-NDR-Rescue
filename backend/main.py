@@ -35,10 +35,10 @@ def tms_status():
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 NDR_FILE = BASE_DIR / "ndr_events.jsonl"
-RETRY_FILE = BASE_DIR / "retry_bookings.json"
+
 REMINDER_FILE = BASE_DIR / "reminder_status.json"
 OPT_OUT_FILE = BASE_DIR / "opt_outs.json"
-
+RETRY_FILE = BASE_DIR / "retry_bookings.json"
 
 @app.get("/")
 def home():
@@ -541,3 +541,15 @@ def record_opt_out(awb: str, message: str):
         "awb": awb,
         "message": "Customer has been opted out of delivery messages."
     }
+@app.get("/retry-bookings")
+def get_retry_bookings():
+    if RETRY_FILE.exists():
+        with open(RETRY_FILE, "r", encoding="utf-8") as file:
+            bookings = json.load(file)
+    else:
+        bookings = []
+
+    return {
+        "total_bookings": len(bookings),
+        "bookings": bookings
+    }    

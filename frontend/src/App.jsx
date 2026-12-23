@@ -15,6 +15,11 @@ const [bookingDate, setBookingDate] = useState("");
 const [bookingSlot, setBookingSlot] = useState("morning");
 const [bookingResult, setBookingResult] = useState(null);
 const [bookingError, setBookingError] = useState("");
+const [bookingHistory, setBookingHistory] = useState([]);
+const [historyError, setHistoryError] = useState("");
+useEffect(() => {
+  loadBookingHistory();
+}, []);
   const [search, setSearch] = useState("");
   const [reasonFilter, setReasonFilter] = useState("ALL");
   const [loading, setLoading] = useState(true);
@@ -123,6 +128,25 @@ const createRetryBooking = async () => {
     setBookingError(error.message);
   }
 };
+async function loadBookingHistory() {
+  setHistoryError("");
+
+  try {
+    const response = await fetch(
+      "http://localhost:8000/retry-bookings"
+    );
+
+    if (!response.ok) {
+      throw new Error("Could not load booking history.");
+    }
+
+    const data = await response.json();
+    setBookingHistory(data.bookings);
+  } catch (error) {
+    setHistoryError(error.message);
+  }
+}
+
 const filteredShipments = shipments.filter((shipment) => {
     const matchesSearch =
       shipment.awb?.toLowerCase().includes(search.toLowerCase()) ||
@@ -398,6 +422,42 @@ const filteredShipments = shipments.filter((shipment) => {
             </div>
           )}
         </section>
+        <section className="content">
+  <h2>Retry Booking History</h2>
+  <p className="subtitle">
+    View delivery retries successfully recorded in TMS.
+  </p>
+
+  <button onClick={loadBookingHistory}>
+    Refresh Bookings
+  </button>
+
+  {historyError && <p>{historyError}</p>}
+
+  <div className="table-wrapper">
+    <table>
+      <thead>
+        <tr>
+          <th>AWB Number</th>
+          <th>Delivery Date</th>
+          <th>Slot</th>
+          <th>TMS Status</th>
+        </tr>
+      </thead>
+
+      <tbody>
+        {bookingHistory.map((booking) => (
+          <tr key={booking.awb}>
+            <td>{booking.awb}</td>
+            <td>{booking.delivery_date}</td>
+            <td>{booking.slot}</td>
+            <td>{booking.tms_confirmed ? "Confirmed" : "Pending"}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+</section>
       </main>
     </div>
   );
