@@ -7,6 +7,7 @@ import httpx
 import asyncio
 import hashlib
 import time
+from fastapi.middleware.cors import CORSMiddleware
 from datetime import date, timedelta
 
 load_dotenv()
@@ -15,6 +16,13 @@ TMS_BASE_URL = os.getenv("TMS_BASE_URL")
 TMS_API_KEY = os.getenv("TMS_API_KEY")
 
 app = FastAPI(title="Dellivery NDR Rescue")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 
 @app.get("/tms-status")
