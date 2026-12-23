@@ -188,3 +188,44 @@ async def get_tms_ndr():
             else None
         )
     }
+def get_rescue_recommendation(reason_code):
+    recommendations = {
+        "CUSTOMER_NOT_REACHABLE": {
+            "action": "SEND_WHATSAPP_MESSAGE",
+            "message": "Ask the customer to confirm a convenient delivery time."
+        },
+        "COD_NOT_READY": {
+            "action": "OFFER_PREPAID_OPTION",
+            "message": "Offer the customer a secure prepaid payment option."
+        },
+        "CUSTOMER_REFUSED": {
+            "action": "ASK_REFUSAL_REASON",
+            "message": "Ask the customer why they refused the delivery."
+        },
+        "FUTURE_DELIVERY_REQUESTED": {
+            "action": "SCHEDULE_NEW_DELIVERY",
+            "message": "Ask the customer to select a new delivery date."
+        },
+        "ADDRESS_ISSUE": {
+            "action": "REQUEST_CORRECTED_ADDRESS",
+            "message": "Ask the customer to confirm their correct delivery address."
+        }
+    }
+
+    return recommendations.get(
+        reason_code,
+        {
+            "action": "SEND_TO_OPERATIONS",
+            "message": "This issue requires manual operations support."
+        }
+    )
+
+
+@app.get("/ndr-recommendation")
+def ndr_recommendation(reason_code: str):
+    recommendation = get_rescue_recommendation(reason_code)
+
+    return {
+        "reason_code": reason_code,
+        "recommendation": recommendation
+    }
