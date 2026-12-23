@@ -248,3 +248,52 @@ def shipment_recommendation(awb: str):
         "reason_code": reason_code,
         "recommendation": recommendation
     }
+def understand_customer_reply(message: str):
+    message = message.lower().strip()
+
+    if message == "stop":
+        return "OPT_OUT"
+
+    if any(word in message for word in ["tomorrow", "morning", "afternoon", "evening"]):
+        return "RESCHEDULE_REQUEST"
+
+    if any(word in message for word in ["online", "upi", "pay", "prepaid"]):
+        return "PREPAID_REQUEST"
+
+    if any(word in message for word in ["address", "location", "wrong address"]):
+        return "ADDRESS_UPDATE"
+
+    if any(word in message for word in ["refused", "cancel", "don't want"]):
+        return "DELIVERY_REFUSED"
+
+    return "UNKNOWN"
+@app.get("/customer-reply")
+def customer_reply(message: str):
+    intent = understand_customer_reply(message)
+
+    return {
+        "customer_message": message,
+        "detected_intent": intent
+    }
+def get_customer_response(intent: str):
+    responses = {
+        "OPT_OUT": "You have been opted out of delivery messages.",
+        "RESCHEDULE_REQUEST": "Please choose a delivery date and a morning, afternoon, or evening slot.",
+        "PREPAID_REQUEST": "We can help you with a secure online payment option.",
+        "ADDRESS_UPDATE": "Please share your corrected delivery address.",
+        "DELIVERY_REFUSED": "Could you please tell us why you refused the delivery?"
+    }
+
+    return responses.get(
+        intent,
+        "Our operations team will assist you shortly."
+    )
+@app.get("/customer-reply/response")
+def customer_reply_response(message: str):
+    intent = understand_customer_reply(message)
+    response = get_customer_response(intent)
+
+    return {
+        "detected_intent": intent,
+        "recommended_response": response
+    }
