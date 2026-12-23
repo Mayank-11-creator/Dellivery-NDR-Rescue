@@ -27,6 +27,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 NDR_FILE = BASE_DIR / "ndr_events.jsonl"
 RETRY_FILE = BASE_DIR / "retry_bookings.json"
 REMINDER_FILE = BASE_DIR / "reminder_status.json"
+OPT_OUT_FILE = BASE_DIR / "opt_outs.json"
 
 
 @app.get("/")
@@ -361,6 +362,16 @@ def create_retry_booking_api(awb: str, delivery_date: str, slot: str):
     return create_retry_booking(awb, delivery_date, slot)
 @app.get("/handle-no-reply")
 def handle_no_reply(awb: str):
+    if OPT_OUT_FILE.exists():
+        with open(OPT_OUT_FILE, "r", encoding="utf-8") as file:
+            opt_outs = json.load(file)
+
+        if awb in opt_outs:
+            return {
+                "awb": awb,
+                "action": "OPTED_OUT",
+                "message": "Customer opted out. Do not send further messages."
+            }
     if REMINDER_FILE.exists():
         with open(REMINDER_FILE, "r", encoding="utf-8") as file:
             records = json.load(file)
@@ -405,4 +416,34 @@ def handle_no_reply(awb: str):
         "awb": awb,
         "action": "SEND_ONE_REMINDER",
         "message": "Send one reminder to the customer."
+    }
+@app.get("/record-opt-out")
+def record_opt_out(awb: str, message: str):
+    if message.strip().upper() != "STOP":
+        return {
+            "success": False,
+            "message": "Only STOP can trigger opt-out."
+        }
+
+    if OPT_OUT_FILE.exists():
+        with open(OPT_OUT_FILE, "r", encoding="utf-8") as file:
+            opt_outs = json.load(file)
+    else:
+        opt_outs = []
+
+    if awb in opt_outs:
+        return {
+            "success": True,
+            "message": "This shipment is already opted out."
+        }
+
+    opt_outs.append(awb)
+
+    with open(OPT_OUT_FILE, "w", encoding="utf-8") as file:
+        json.dump(opt_outs, file, indent=4)
+
+    return {
+        "success": True,
+        "awb": awb,
+        "message": "Customer has been opted out of delivery messages."
     }
