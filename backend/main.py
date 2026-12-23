@@ -5,6 +5,8 @@ from dotenv import load_dotenv
 import os
 import httpx
 import asyncio
+import hashlib
+import time
 from datetime import date, timedelta
 
 load_dotenv()
@@ -324,8 +326,17 @@ def validate_delivery_slot(delivery_date: str, slot: str):
 def validate_delivery_slot_api(delivery_date: str, slot: str):
     return validate_delivery_slot(delivery_date, slot)
 def create_retry_booking(awb: str, delivery_date: str, slot: str):
-    with open(RETRY_FILE, "r", encoding="utf-8") as file:
-        bookings = json.load(file)
+    if not TMS_BASE_URL or not TMS_API_KEY:
+        return {
+            "success": False,
+            "message": "TMS configuration is missing."
+        }
+
+    if RETRY_FILE.exists():
+        with open(RETRY_FILE, "r", encoding="utf-8") as file:
+            bookings = json.load(file)
+    else:
+        bookings = []
 
     for booking in bookings:
         if booking["awb"] == awb:
@@ -342,10 +353,81 @@ def create_retry_booking(awb: str, delivery_date: str, slot: str):
             "message": validation["message"]
         }
 
+    slot = slot.lower()
+
+    # Create a stable key so retries use the same booking identity.
+    key_data = f"{awb}-{delivery_date}-{slot}"
+    idempotency_key = hashlib.sha256(
+        key_data.encode("utf-8")
+    ).hexdigest()
+
+    url = f"{TMS_BASE_URL.rstrip('/')}/v1/shipments/{awb}/reattempt"
+
+    headers = {
+        "Authorization": f"Bearer {TMS_API_KEY.strip()}",
+        "Idempotency-Key": idempotency_key
+    }
+
+    payload = {
+        "date": delivery_date,
+        "slot": slot,
+        "note": "Customer requested a new delivery attempt."
+    }
+
+    response = None
+
+    # Retry temporary server errors using the same idempotency key.
+    for attempt in range(3):
+        try:
+            response = httpx.post(
+                url,
+                headers=headers,
+                json=payload,
+                timeout=30
+            )
+
+            if response.status_code < 500:
+                break
+
+            if attempt < 2:
+                time.sleep(2)
+
+        except httpx.RequestError:
+            if attempt == 2:
+                return {
+                    "success": False,
+                    "message": "TMS connection failed after 3 attempts."
+                }
+
+            time.sleep(2)
+
+    if response is None:
+        return {
+            "success": False,
+            "message": "No response received from TMS."
+        }
+
+    if response.status_code == 429:
+        return {
+            "success": False,
+            "message": "TMS rate limit reached. Please retry later.",
+            "retry_after": response.headers.get("Retry-After")
+        }
+
+    if not response.is_success:
+        return {
+            "success": False,
+            "message": "TMS booking failed.",
+            "tms_status": response.status_code,
+            "tms_response": response.text[:500]
+        }
+
     new_booking = {
         "awb": awb,
         "delivery_date": delivery_date,
-        "slot": slot.lower()
+        "slot": slot,
+        "idempotency_key": idempotency_key,
+        "tms_confirmed": True
     }
 
     bookings.append(new_booking)
@@ -355,7 +437,11 @@ def create_retry_booking(awb: str, delivery_date: str, slot: str):
 
     return {
         "success": True,
-        "message": "Delivery retry booked successfully."
+        "message": "Delivery retry successfully booked in TMS.",
+        "awb": awb,
+        "delivery_date": delivery_date,
+        "slot": slot,
+        "tms_status": response.status_code
     }
 @app.get("/create-retry-booking")
 def create_retry_booking_api(awb: str, delivery_date: str, slot: str):
