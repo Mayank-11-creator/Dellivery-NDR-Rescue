@@ -10,6 +10,11 @@ const [recommendationError, setRecommendationError] = useState("");
 const [customerMessage, setCustomerMessage] = useState("");
 const [customerReply, setCustomerReply] = useState(null);
 const [customerReplyError, setCustomerReplyError] = useState("");
+const [bookingAwb, setBookingAwb] = useState("");
+const [bookingDate, setBookingDate] = useState("");
+const [bookingSlot, setBookingSlot] = useState("morning");
+const [bookingResult, setBookingResult] = useState(null);
+const [bookingError, setBookingError] = useState("");
   const [search, setSearch] = useState("");
   const [reasonFilter, setReasonFilter] = useState("ALL");
   const [loading, setLoading] = useState(true);
@@ -85,6 +90,37 @@ const generateCustomerReply = async () => {
     setCustomerReply(data);
   } catch (error) {
     setCustomerReplyError(error.message);
+  }
+};
+const createRetryBooking = async () => {
+  if (!bookingAwb || !bookingDate || !bookingSlot) {
+    setBookingError("Please complete all booking fields.");
+    return;
+  }
+
+  setBookingResult(null);
+  setBookingError("");
+
+  try {
+    const params = new URLSearchParams({
+      awb: bookingAwb,
+      delivery_date: bookingDate,
+      slot: bookingSlot,
+    });
+
+    const response = await fetch(
+      `http://localhost:8000/create-retry-booking?${params.toString()}`
+    );
+
+    const data = await response.json();
+
+    if (!response.ok || !data.success) {
+      throw new Error(data.message || "Booking failed.");
+    }
+
+    setBookingResult(data);
+  } catch (error) {
+    setBookingError(error.message);
   }
 };
 const filteredShipments = shipments.filter((shipment) => {
@@ -302,6 +338,62 @@ const filteredShipments = shipments.filter((shipment) => {
                   Recommended WhatsApp Reply
                 </p>
                 <p>{customerReply.recommended_response}</p>
+              </div>
+            </div>
+          )}
+        </section>
+         <section className="content">
+          <h2>TMS Retry Booking</h2>
+          <p className="subtitle">
+            Schedule a new delivery attempt directly through the TMS.
+          </p>
+
+          <div className="filters">
+            <input
+              type="text"
+              placeholder="Enter TMS AWB number"
+              value={bookingAwb}
+              onChange={(e) => setBookingAwb(e.target.value)}
+            />
+
+            <input
+              type="date"
+              value={bookingDate}
+              onChange={(e) => setBookingDate(e.target.value)}
+            />
+
+            <select
+              value={bookingSlot}
+              onChange={(e) => setBookingSlot(e.target.value)}
+            >
+              <option value="morning">Morning</option>
+              <option value="afternoon">Afternoon</option>
+              <option value="evening">Evening</option>
+            </select>
+
+            <button onClick={createRetryBooking}>
+              Book Retry
+            </button>
+          </div>
+
+          {bookingError && <p>{bookingError}</p>}
+
+          {bookingResult && (
+            <div className="reason-row">
+              <div>
+                <strong>Booking Successful!</strong>
+                <p className="subtitle">
+                  AWB: {bookingResult.awb}
+                </p>
+                <p>
+                  Date: {bookingResult.delivery_date}
+                </p>
+                <p>
+                  Slot: {bookingResult.slot}
+                </p>
+                <p>
+                  TMS Status: {bookingResult.tms_status}
+                </p>
               </div>
             </div>
           )}
