@@ -4,6 +4,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 import os
 import httpx
+import asyncio
 
 load_dotenv()
 
@@ -130,46 +131,60 @@ async def get_tms_ndr():
         "Authorization": f"Bearer {TMS_API_KEY.strip()}"
     }
 
-    params = {
-        "status": "open",
-        "page": 1,
-        "per_page": 50
-    }
+    all_events = []
+    page = 1
+    failed_page = None
 
-    async with httpx.AsyncClient() as client:
-        response = await client.get(
-            f"{TMS_BASE_URL}/v1/ndr",
-            headers=headers,
-            params=params,
-            timeout=30
-        )
+    async with httpx.AsyncClient(timeout=60) as client:
+        while True:
+            params = {
+                "status": "open",
+                "page": page,
+                "per_page": 50
+            }
 
-    return response.json()
+            success = False
 
+            for attempt in range(3):
+                try:
+                    response = await client.get(
+                        f"{TMS_BASE_URL}/v1/ndr",
+                        headers=headers,
+                        params=params
+                    )
 
-@app.get("/tms/ndr-summary")
-async def tms_ndr_summary():
-    headers = {
-        "Authorization": f"Bearer {TMS_API_KEY.strip()}"
-    }
+                    response.raise_for_status()
+                    data = response.json()
+                    success = True
+                    break
 
-    params = {
-        "status": "open",
-        "page": 1,
-        "per_page": 50
-    }
+                except (httpx.HTTPError, ValueError) as error:
+                    if attempt < 2:
+                        await asyncio.sleep(2)
+                    else:
+                        failed_page = page
 
-    async with httpx.AsyncClient() as client:
-        response = await client.get(
-            f"{TMS_BASE_URL}/v1/ndr",
-            headers=headers,
-            params=params,
-            timeout=30
-        )
+            if not success:
+                break
 
-    data = response.json()
+            events = data.get("data", [])
+            all_events.extend(events)
+
+            next_page = data.get("next_page")
+
+            if not next_page:
+                break
+
+            page = next_page
 
     return {
-        "total_events": len(data.get("data", [])),
-        "events": data.get("data", [])
+        "total_events": len(all_events),
+        "events": all_events,
+        "complete": failed_page is None,
+        "failed_page": failed_page,
+        "warning": (
+            f"TMS failed on page {failed_page} after 3 attempts."
+            if failed_page is not None
+            else None
+        )
     }
