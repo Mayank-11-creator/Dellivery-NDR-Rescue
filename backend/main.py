@@ -25,6 +25,7 @@ def tms_status():
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 NDR_FILE = BASE_DIR / "ndr_events.jsonl"
+RETRY_FILE = BASE_DIR / "retry_bookings.json"
 
 
 @app.get("/")
@@ -320,3 +321,40 @@ def validate_delivery_slot(delivery_date: str, slot: str):
 @app.get("/validate-delivery-slot")
 def validate_delivery_slot_api(delivery_date: str, slot: str):
     return validate_delivery_slot(delivery_date, slot)
+def create_retry_booking(awb: str, delivery_date: str, slot: str):
+    with open(RETRY_FILE, "r", encoding="utf-8") as file:
+        bookings = json.load(file)
+
+    for booking in bookings:
+        if booking["awb"] == awb:
+            return {
+                "success": False,
+                "message": "A retry booking already exists for this shipment."
+            }
+
+    validation = validate_delivery_slot(delivery_date, slot)
+
+    if not validation["valid"]:
+        return {
+            "success": False,
+            "message": validation["message"]
+        }
+
+    new_booking = {
+        "awb": awb,
+        "delivery_date": delivery_date,
+        "slot": slot.lower()
+    }
+
+    bookings.append(new_booking)
+
+    with open(RETRY_FILE, "w", encoding="utf-8") as file:
+        json.dump(bookings, file, indent=4)
+
+    return {
+        "success": True,
+        "message": "Delivery retry booked successfully."
+    }
+@app.get("/create-retry-booking")
+def create_retry_booking_api(awb: str, delivery_date: str, slot: str):
+    return create_retry_booking(awb, delivery_date, slot)
