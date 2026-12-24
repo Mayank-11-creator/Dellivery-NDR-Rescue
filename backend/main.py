@@ -34,8 +34,7 @@ def tms_status():
 
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-NDR_FILE = BASE_DIR / "ndr_events.jsonl"
-
+NDR_FILE = BASE_DIR / "ndr_events_public.jsonl"
 REMINDER_FILE = BASE_DIR / "reminder_status.json"
 OPT_OUT_FILE = BASE_DIR / "opt_outs.json"
 RETRY_FILE = BASE_DIR / "retry_bookings.json"
