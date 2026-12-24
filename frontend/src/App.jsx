@@ -646,106 +646,104 @@ const filteredShipments = shipments.filter((shipment) => {
             </div>
           )}
         </section>
-        <section className="content" id="address-correction">
-  <h2>Address Correction</h2>
-  <p className="subtitle">
-    Validate a delivery pincode and update the shipment address through TMS.
-  </p>
+       <section className="content address-section" id="address-correction">
+  <div className="address-heading">
+    <div>
+      <span className="address-eyebrow">SHIPMENT MANAGEMENT</span>
+      <h2>Address Correction</h2>
+      <p className="subtitle">
+        Update delivery details and verify courier serviceability instantly.
+      </p>
+    </div>
+    <span className="address-tag">TMS Integration</span>
+  </div>
 
-  <form
-    onSubmit={async (event) => {
-      event.preventDefault();
+  <div className="address-card">
+    <div className="address-card-heading">
+      <div>
+        <h3>Delivery Address Details</h3>
+        <p>Enter the customer's corrected delivery information.</p>
+      </div>
+      <span className="address-icon">⌖</span>
+    </div>
 
-      const form = event.currentTarget;
-      const formData = new FormData(form);
+    <form
+      className="address-form"
+      onSubmit={async (event) => {
+        event.preventDefault();
 
-      const awb = formData.get("awb");
-      const address = {
-        line1: formData.get("line1"),
-        landmark: formData.get("landmark"),
-        city: formData.get("city"),
-        pincode: formData.get("pincode")
-      };
+        const form = event.currentTarget;
+        const formData = new FormData(form);
+        const awb = formData.get("awb");
 
-      try {
-        const response = await fetch(
-          `http://localhost:8000/update-shipment-address?awb=${encodeURIComponent(awb)}`,
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json"
-            },
-            body: JSON.stringify(address)
-          }
-        );
+        const address = {
+          line1: formData.get("line1"),
+          landmark: formData.get("landmark"),
+          city: formData.get("city"),
+          pincode: formData.get("pincode")
+        };
 
-        const data = await response.json();
+        try {
+          const response = await fetch(
+            `http://localhost:8000/update-shipment-address?awb=${encodeURIComponent(awb)}`,
+            {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json"
+              },
+              body: JSON.stringify(address)
+            }
+          );
 
-        alert(data.message || "Address update completed.");
-        if (data.success) form.reset();
-      } catch (error) {
-        alert("Could not connect to the backend.");
-      }
-    }}
-  >
-    <label>Shipment AWB</label>
-    <input name="awb" placeholder="Enter shipment AWB" required />
+          const data = await response.json();
 
-    <label>House number and street</label>
-    <input name="line1" placeholder="12 Test Street" required />
+          alert(data.message || "Address update completed.");
 
-    <label>Landmark</label>
-    <input name="landmark" placeholder="Near Test Park" required />
+          if (data.success) form.reset();
+        } catch (error) {
+          alert("Could not connect to the backend.");
+        }
+      }}
+    >
+      <div className="address-field full-width">
+        <label>Shipment AWB</label>
+        <input name="awb" placeholder="Enter shipment AWB number" required />
+      </div>
 
-    <label>City</label>
-    <input name="city" placeholder="Hyderabad" required />
+      <div className="address-field">
+        <label>House Number & Street</label>
+        <input name="line1" placeholder="e.g. 12 Test Street" required />
+      </div>
 
-    <label>Pincode</label>
-    <input
-      name="pincode"
-      placeholder="500081"
-      pattern="[0-9]{6}"
-      title="Enter a valid 6-digit pincode"
-      required
-    />
+      <div className="address-field">
+        <label>Landmark</label>
+        <input name="landmark" placeholder="e.g. Near City Park" required />
+      </div>
 
-    <button type="submit">Validate & Update Address</button>
-  </form>
-</section>
-       <section className="content" id="booking-history">
-  <h2>Retry Booking History</h2>
-  <p className="subtitle">
-    View delivery retries successfully recorded in TMS.
-  </p>
+      <div className="address-field">
+        <label>City</label>
+        <input name="city" placeholder="e.g. Hyderabad" required />
+      </div>
 
-  <button onClick={loadBookingHistory}>
-    Refresh Bookings
-  </button>
+      <div className="address-field">
+        <label>PIN Code</label>
+        <input
+          name="pincode"
+          placeholder="Enter 6-digit PIN code"
+          pattern="[0-9]{6}"
+          maxLength="6"
+          title="Enter a valid 6-digit pincode"
+          required
+        />
+      </div>
 
-  {historyError && <p>{historyError}</p>}
-
-  <div className="table-wrapper">
-    <table>
-      <thead>
-        <tr>
-          <th>AWB Number</th>
-          <th>Delivery Date</th>
-          <th>Slot</th>
-          <th>TMS Status</th>
-        </tr>
-      </thead>
-
-      <tbody>
-        {bookingHistory.map((booking) => (
-          <tr key={booking.awb}>
-            <td>{booking.awb}</td>
-            <td>{booking.delivery_date}</td>
-            <td>{booking.slot}</td>
-            <td>{booking.tms_confirmed ? "Confirmed" : "Pending"}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+      <div className="address-submit full-width">
+        <button type="submit">
+          Validate & Update Address <span>→</span>
+        </button>
+        <p>Address is verified with TMS before the update is submitted.</p>
+      </div>
+    </form>
   </div>
 </section>
       </main>
