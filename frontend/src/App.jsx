@@ -8,6 +8,10 @@ function App() {
 const [recommendation, setRecommendation] = useState(null);
 const [recommendationError, setRecommendationError] = useState("");
 const [customerMessage, setCustomerMessage] = useState("");
+const [chatInput, setChatInput] = useState("");
+const [chatMessages, setChatMessages] = useState([]);
+const [chatError, setChatError] = useState("");
+const [chatAwb, setChatAwb] = useState("");
 const [customerReply, setCustomerReply] = useState(null);
 const [customerReplyError, setCustomerReplyError] = useState("");
 const [bookingAwb, setBookingAwb] = useState("");
@@ -95,6 +99,64 @@ const generateCustomerReply = async () => {
     setCustomerReply(data);
   } catch (error) {
     setCustomerReplyError(error.message);
+  }
+};
+ const sendChatMessage = async () => {
+  if (!chatInput.trim()) {
+    setChatError("Please enter a customer message.");
+    return;
+  }
+
+  const message = chatInput.trim();
+  const isStopMessage = message.toUpperCase() === "STOP";
+
+  if (isStopMessage && !chatAwb.trim()) {
+    setChatError("Please enter the shipment AWB before processing STOP.");
+    return;
+  }
+
+  setChatMessages((previous) => [
+    ...previous,
+    { sender: "customer", text: message },
+  ]);
+
+  setChatInput("");
+  setChatError("");
+
+  try {
+    // Save STOP opt-out in the backend
+    if (isStopMessage) {
+      const params = new URLSearchParams({
+        awb: chatAwb.trim(),
+        message: "STOP",
+      });
+
+      const optOutResponse = await fetch(
+        `http://localhost:8000/record-opt-out?${params.toString()}`
+      );
+
+      if (!optOutResponse.ok) {
+        throw new Error("Could not save customer opt-out.");
+      }
+    }
+
+    // Generate the assistant response
+    const response = await fetch(
+      `http://localhost:8000/customer-reply/response?message=${encodeURIComponent(message)}`
+    );
+
+    if (!response.ok) {
+      throw new Error("Could not generate a response.");
+    }
+
+    const data = await response.json();
+
+    setChatMessages((previous) => [
+      ...previous,
+      { sender: "agent", text: data.recommended_response },
+    ]);
+  } catch (error) {
+    setChatError(error.message);
   }
 };
 const createRetryBooking = async () => {
@@ -365,7 +427,80 @@ const filteredShipments = shipments.filter((shipment) => {
               </div>
             </div>
           )}
-        </section>
+          </section>
+
+<section className="content">
+  <h2>WhatsApp Customer Conversation</h2>
+  <p className="subtitle">
+    Simulate customer conversations and generate automated delivery responses.
+  </p>
+
+  <div style={{
+    background: "#111225",
+    borderRadius: "12px",
+    padding: "20px",
+    minHeight: "220px",
+    marginTop: "20px"
+  }}>
+    {chatMessages.length === 0 && (
+      <p className="subtitle">
+        No messages yet. Start a customer conversation.
+      </p>
+    )}
+
+    {chatMessages.map((message, index) => (
+      <div
+        key={index}
+        style={{
+          display: "flex",
+          justifyContent:
+            message.sender === "customer" ? "flex-start" : "flex-end",
+          marginBottom: "15px"
+        }}
+      >
+        <div style={{
+          background:
+            message.sender === "customer" ? "#292542" : "#245c49",
+          padding: "12px 16px",
+          borderRadius: "12px",
+          maxWidth: "75%"
+        }}>
+          <small>
+            {message.sender === "customer" ? "Customer" : "Dellivery Assistant"}
+          </small>
+          <p style={{ marginTop: "6px" }}>{message.text}</p>
+        </div>
+      </div>
+    ))}
+  </div>
+  <div className="filters">
+  <input
+    type="text"
+    placeholder="Enter shipment AWB (e.g. DLV508D100001)"
+    value={chatAwb}
+    onChange={(e) => setChatAwb(e.target.value)}
+  />
+</div>
+
+
+<div className="filters">
+    <input
+      type="text"
+      placeholder="Type customer message..."
+      value={chatInput}
+      onChange={(e) => setChatInput(e.target.value)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") sendChatMessage();
+      }}
+    />
+
+    <button onClick={sendChatMessage}>
+      Send Message
+    </button>
+  </div>
+
+  {chatError && <p>{chatError}</p>}
+</section>
          <section className="content">
           <h2>TMS Retry Booking</h2>
           <p className="subtitle">
