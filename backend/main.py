@@ -625,4 +625,143 @@ def get_retry_bookings():
     return {
         "total_bookings": len(bookings),
         "bookings": bookings
-    }    
+    }
+@app.post("/update-shipment-address")
+def update_shipment_address(awb: str, payload: dict):
+    # Check required address fields.
+    required_fields = ["line1", "landmark", "city", "pincode"]
+
+    if not all(str(payload.get(field, "")).strip() for field in required_fields):
+        return {
+            "success": False,
+            "message": "House number, landmark, city, and pincode are required."
+        }
+
+    if not TMS_BASE_URL or not TMS_API_KEY:
+        return {
+            "success": False,
+            "message": "TMS configuration is missing."
+        }
+
+    pincode = str(payload["pincode"]).strip()
+
+    headers = {
+        "Authorization": f"Bearer {TMS_API_KEY.strip()}"
+    }
+
+    # Step 1: Check pincode serviceability.
+    try:
+        response = httpx.get(
+            f"{TMS_BASE_URL.rstrip('/')}/v1/pincodes/{pincode}",
+            headers=headers,
+            timeout=20
+        )
+
+        if response.status_code == 429:
+            return {
+                "success": False,
+                "message": "TMS rate limit reached. Please retry later.",
+                "retry_after": response.headers.get("Retry-After")
+            }
+
+        if not response.is_success:
+            return {
+                "success": False,
+                "message": "Could not validate the pincode with TMS."
+            }
+
+        pincode_data = response.json()
+
+    except (httpx.RequestError, ValueError):
+        return {
+            "success": False,
+            "message": "Pincode validation service is temporarily unavailable."
+        }
+
+    if not pincode_data.get("valid"):
+        return {
+            "success": False,
+            "message": "Please provide a valid pincode."
+        }
+
+    if not pincode_data.get("serviceable"):
+        return {
+            "success": False,
+            "message": "This pincode is not serviceable by the courier."
+        }
+
+    # Step 2: Prepare the address update.
+    address_payload = {
+        "line1": str(payload["line1"]).strip(),
+        "landmark": str(payload["landmark"]).strip(),
+        "city": str(payload["city"]).strip(),
+        "pincode": pincode
+    }
+
+    # Step 3: Create a stable idempotency key.
+    key_data = (
+        f"{awb}-{address_payload['line1']}-"
+        f"{address_payload['landmark']}-"
+        f"{address_payload['city']}-{pincode}"
+    )
+
+    idempotency_key = hashlib.sha256(
+        key_data.encode("utf-8")
+    ).hexdigest()
+
+    update_headers = {
+        **headers,
+        "Idempotency-Key": idempotency_key
+    }
+
+        # Step 4: Update the address in TMS with safe retries.
+    max_attempts = 3
+
+    for attempt in range(max_attempts):
+        try:
+            response = httpx.post(
+                f"{TMS_BASE_URL.rstrip('/')}/v1/shipments/{awb}/address",
+                headers=update_headers,
+                json=address_payload,
+                timeout=30
+            )
+
+            if response.status_code == 429:
+                return {
+                    "success": False,
+                    "message": "TMS rate limit reached. Please retry later.",
+                    "retry_after": response.headers.get("Retry-After")
+                }
+
+            if response.status_code >= 500:
+                if attempt < max_attempts - 1:
+                    time.sleep(2 ** attempt)
+                    continue
+
+                return {
+                    "success": False,
+                    "message": "TMS server is temporarily unavailable after retries."
+                }
+
+            if not response.is_success:
+                return {
+                    "success": False,
+                    "message": "TMS could not update the delivery address.",
+                    "tms_status": response.status_code
+                }
+
+            return {
+                "success": True,
+                "awb": awb,
+                "message": "Delivery address updated successfully."
+            }
+
+        except httpx.RequestError:
+            if attempt < max_attempts - 1:
+                time.sleep(2 ** attempt)
+                continue
+
+            return {
+                "success": False,
+                "message": "TMS address update could not be confirmed after retries. Check shipment status before retrying."
+            }
