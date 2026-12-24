@@ -264,23 +264,71 @@ def shipment_recommendation(awb: str):
     }
 def understand_customer_reply(message: str):
     message = message.lower().strip()
+    message = message.strip(" .,!?:;")
 
-    if message == "stop":
+    # Customer wants to stop messages
+    if message in ["stop", "unsubscribe", "opt out"]:
         return "OPT_OUT"
 
-    if any(word in message for word in ["tomorrow", "morning", "afternoon", "evening"]):
-        return "RESCHEDULE_REQUEST"
-
-    if any(word in message for word in ["online", "upi", "pay", "prepaid"]):
-        return "PREPAID_REQUEST"
-
-    if any(word in message for word in ["address", "location", "wrong address"]):
+    # Customer provides a corrected address
+    if any(word in message for word in [
+        "address",
+        "location",
+        "wrong address",
+        "change address",
+        "correct address",
+        "pincode",
+        "pin code",
+        "landmark",
+        "my address",
+        "pata",
+    ]):
         return "ADDRESS_UPDATE"
 
-    if any(word in message for word in ["refused", "cancel", "don't want"]):
+    # Customer wants to pay online
+    if any(word in message for word in [
+        "online",
+        "upi",
+        "pay",
+        "prepaid",
+        "payment",
+        "pay online",
+    ]):
+        return "PREPAID_REQUEST"
+
+    # Customer refuses or cancels delivery
+    if any(word in message for word in [
+        "refused",
+        "cancel",
+        "don't want",
+        "do not want",
+        "not needed",
+        "not interested",
+        "mat bhejo",
+    ]):
         return "DELIVERY_REFUSED"
 
+    # Customer requests another delivery time
+    if any(word in message for word in [
+        "tomorrow",
+        "today",
+        "day after tomorrow",
+        "morning",
+        "afternoon",
+        "evening",
+        "later",
+        "reschedule",
+        "another day",
+        "next day",
+        "kal",
+        "subah",
+        "shaam",
+        "dopahar",
+    ]):
+        return "RESCHEDULE_REQUEST"
+
     return "UNKNOWN"
+
 @app.get("/customer-reply")
 def customer_reply(message: str):
     intent = understand_customer_reply(message)
@@ -307,9 +355,22 @@ def customer_reply_response(message: str):
     intent = understand_customer_reply(message)
     response = get_customer_response(intent)
 
+    actions = {
+        "OPT_OUT": "RECORD_CUSTOMER_OPTOUT",
+        "RESCHEDULE_REQUEST": "PREPARE_RETRY_BOOKING",
+        "PREPAID_REQUEST": "INITIATE_PREPAID_GUIDANCE",
+        "ADDRESS_UPDATE": "REQUEST_ADDRESS_CORRECTION",
+        "DELIVERY_REFUSED": "ESCALATE_TO_OPERATIONS",
+        "UNKNOWN": "ESCALATE_TO_OPERATIONS"
+    }
+
     return {
         "detected_intent": intent,
-        "recommended_response": response
+        "recommended_response": response,
+        "recommended_action": actions.get(
+            intent,
+            "ESCALATE_TO_OPERATIONS"
+        )
     }
 def validate_delivery_slot(delivery_date: str, slot: str):
     try:
@@ -334,6 +395,18 @@ def validate_delivery_slot(delivery_date: str, slot: str):
 def validate_delivery_slot_api(delivery_date: str, slot: str):
     return validate_delivery_slot(delivery_date, slot)
 def create_retry_booking(awb: str, delivery_date: str, slot: str):
+    # Prevent retry booking if the customer has opted out.
+    if OPT_OUT_FILE.exists():
+        with open(OPT_OUT_FILE, "r", encoding="utf-8") as file:
+            opted_out_awbs = json.load(file)
+    else:
+        opted_out_awbs = []
+
+    if awb.strip() in opted_out_awbs:
+        return {
+            "success": False,
+            "message": "Booking blocked. Customer has opted out using STOP."
+        }
     if not TMS_BASE_URL or not TMS_API_KEY:
         return {
             "success": False,
