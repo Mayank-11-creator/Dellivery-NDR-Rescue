@@ -106,8 +106,44 @@ const generateCustomerReply = async () => {
     setChatError("Please enter a customer message.");
     return;
   }
+  if (!chatAwb.trim()) {
+    setChatError("Please enter the shipment AWB first.");
+    return;
+  }
 
   const message = chatInput.trim();
+  setBookingAwb(chatAwb.trim());
+  const lowerMessage = message.toLowerCase();
+  const today = new Date();
+let requestedDate = new Date(today);
+
+if (lowerMessage.includes("day after tomorrow")) {
+  requestedDate.setDate(today.getDate() + 2);
+} else if (lowerMessage.includes("tomorrow")) {
+  requestedDate.setDate(today.getDate() + 1);
+}
+
+const formattedDate = [
+  requestedDate.getFullYear(),
+  String(requestedDate.getMonth() + 1).padStart(2, "0"),
+  String(requestedDate.getDate()).padStart(2, "0"),
+].join("-");
+
+if (
+  lowerMessage.includes("today") ||
+  lowerMessage.includes("tomorrow") ||
+  lowerMessage.includes("day after tomorrow")
+) {
+  setBookingDate(formattedDate);
+}
+
+if (lowerMessage.includes("morning")) {
+  setBookingSlot("morning");
+} else if (lowerMessage.includes("afternoon")) {
+  setBookingSlot("afternoon");
+} else if (lowerMessage.includes("evening")) {
+  setBookingSlot("evening");
+}
   const isStopMessage = message.toUpperCase() === "STOP";
 
   if (isStopMessage && !chatAwb.trim()) {
@@ -431,6 +467,11 @@ const filteredShipments = shipments.filter((shipment) => {
 
 <section className="content">
   <h2>WhatsApp Customer Conversation</h2>
+  {chatAwb.trim() && (
+  <p className="subtitle">
+    Active Shipment: {chatAwb}
+  </p>
+)}
   <p className="subtitle">
     Simulate customer conversations and generate automated delivery responses.
   </p>
