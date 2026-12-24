@@ -646,6 +646,72 @@ const filteredShipments = shipments.filter((shipment) => {
             </div>
           )}
         </section>
+        <section className="content" id="address-correction">
+  <h2>Address Correction</h2>
+  <p className="subtitle">
+    Validate a delivery pincode and update the shipment address through TMS.
+  </p>
+
+  <form
+    onSubmit={async (event) => {
+      event.preventDefault();
+
+      const form = event.currentTarget;
+      const formData = new FormData(form);
+
+      const awb = formData.get("awb");
+      const address = {
+        line1: formData.get("line1"),
+        landmark: formData.get("landmark"),
+        city: formData.get("city"),
+        pincode: formData.get("pincode")
+      };
+
+      try {
+        const response = await fetch(
+          `http://localhost:8000/update-shipment-address?awb=${encodeURIComponent(awb)}`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify(address)
+          }
+        );
+
+        const data = await response.json();
+
+        alert(data.message || "Address update completed.");
+        if (data.success) form.reset();
+      } catch (error) {
+        alert("Could not connect to the backend.");
+      }
+    }}
+  >
+    <label>Shipment AWB</label>
+    <input name="awb" placeholder="Enter shipment AWB" required />
+
+    <label>House number and street</label>
+    <input name="line1" placeholder="12 Test Street" required />
+
+    <label>Landmark</label>
+    <input name="landmark" placeholder="Near Test Park" required />
+
+    <label>City</label>
+    <input name="city" placeholder="Hyderabad" required />
+
+    <label>Pincode</label>
+    <input
+      name="pincode"
+      placeholder="500081"
+      pattern="[0-9]{6}"
+      title="Enter a valid 6-digit pincode"
+      required
+    />
+
+    <button type="submit">Validate & Update Address</button>
+  </form>
+</section>
        <section className="content" id="booking-history">
   <h2>Retry Booking History</h2>
   <p className="subtitle">
