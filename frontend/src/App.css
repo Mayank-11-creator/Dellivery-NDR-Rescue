@@ -264,3 +264,26 @@ td:first-child {
     grid-template-columns: 1fr;
   }
 }
+.sidebar-link {
+  display: block;
+  padding: 14px;
+  color: #aaa;
+  margin-bottom: 8px;
+  border-radius: 8px;
+  text-decoration: none;
+  cursor: pointer;
+  transition: 0.2s;
+}
+
+.sidebar-link:hover,
+.sidebar-link.active {
+  background: #30264e;
+  color: white;
+}
+html {
+  scroll-behavior: smooth;
+}
+
+section[id] {
+  scroll-margin-top: 25px;
+}

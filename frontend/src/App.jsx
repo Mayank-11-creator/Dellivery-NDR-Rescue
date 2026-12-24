@@ -151,10 +151,6 @@ if (lowerMessage.includes("morning")) {
     return;
   }
 
-  setChatMessages((previous) => [
-    ...previous,
-    { sender: "customer", text: message },
-  ]);
 
   setChatInput("");
   setChatError("");
@@ -188,14 +184,18 @@ if (lowerMessage.includes("morning")) {
     const data = await response.json();
 
     setChatMessages((previous) => [
-      ...previous,
-      { sender: "agent", text: data.recommended_response },
-    ]);
+  ...previous,
+  {
+    sender: "agent",
+    text: data.recommended_response,
+    action: data.recommended_action,
+  },
+]);
   } catch (error) {
     setChatError(error.message);
   }
 };
-const createRetryBooking = async () => {
+const createRetryBooking= async () => {
   if (!bookingAwb || !bookingDate || !bookingSlot) {
     setBookingError("Please complete all booking fields.");
     return;
@@ -260,13 +260,31 @@ const filteredShipments = shipments.filter((shipment) => {
   return (
     <div className="dashboard">
       <aside className="sidebar">
-        <div className="logo">Dellivery</div>
-        <p className="active">Dashboard</p>
-        <p>NDR Shipments</p>
-        <p>Rescue Center</p>
-        <p>Retry Bookings</p>
-        <p>Operations</p>
-      </aside>
+  <div className="logo">Dellivery</div>
+
+  <a href="#dashboard" className="sidebar-link active">
+    Dashboard
+  </a>
+
+  <a href="#ndr-shipments" className="sidebar-link">
+    NDR Shipments
+  </a>
+
+  <a href="#rescue-center" className="sidebar-link">
+    Rescue Center
+  </a>
+
+  <a href="#retry-bookings" className="sidebar-link">
+    Retry Bookings
+  </a>
+ <a href="#booking-history" className="sidebar-link">
+  Booking History
+</a>
+
+  <a href="#whatsapp-chat" className="sidebar-link">
+    WhatsApp Conversation
+  </a>
+</aside>
 
       <main className="main">
         <header className="header">
@@ -313,7 +331,7 @@ const filteredShipments = shipments.filter((shipment) => {
           ))}
         </section>
 
-        <section className="content shipment-section">
+        <section className="content" id="ndr-shipments">
           <h2>Shipment Management</h2>
           <p className="subtitle">
             Search and filter real NDR shipment records.
@@ -378,7 +396,7 @@ const filteredShipments = shipments.filter((shipment) => {
             </table>
           </div>
         </section>
-        <section className="content">
+        <section className="content" id="rescue-center">
           <h2>Rescue Center</h2>
           <p className="subtitle">
             Get intelligent rescue recommendations for failed shipments.
@@ -465,7 +483,7 @@ const filteredShipments = shipments.filter((shipment) => {
           )}
           </section>
 
-<section className="content">
+<section className="content" id="whatsapp-chat">
   <h2>WhatsApp Customer Conversation</h2>
   {chatAwb.trim() && (
   <p className="subtitle">
@@ -510,6 +528,26 @@ const filteredShipments = shipments.filter((shipment) => {
             {message.sender === "customer" ? "Customer" : "Dellivery Assistant"}
           </small>
           <p style={{ marginTop: "6px" }}>{message.text}</p>
+          {message.action && (
+  <p style={{
+    marginTop: "10px",
+    fontSize: "12px",
+    color: "#c4b5fd",
+    fontWeight: "bold"
+  }}>
+    Recommended Action: {message.action.replaceAll("_", " ")}
+  </p>
+)}
+{message.action === "PREPARE_RETRY_BOOKING" && (
+  <p style={{
+    marginTop: "8px",
+    fontSize: "12px",
+    color: "#6ee7b7"
+  }}>
+    Booking details prepared. Please review the AWB, date and slot
+    in the Retry Booking section before confirming.
+  </p>
+)}
         </div>
       </div>
     ))}
@@ -542,7 +580,7 @@ const filteredShipments = shipments.filter((shipment) => {
 
   {chatError && <p>{chatError}</p>}
 </section>
-         <section className="content">
+         <section className="content" id="retry-bookings">
           <h2>TMS Retry Booking</h2>
           <p className="subtitle">
             Schedule a new delivery attempt directly through the TMS.
@@ -576,7 +614,17 @@ const filteredShipments = shipments.filter((shipment) => {
             </button>
           </div>
 
-          {bookingError && <p>{bookingError}</p>}
+          {bookingError && (
+  <p style={{
+    color: "#fca5a5",
+    background: "#3b1f2b",
+    padding: "12px",
+    borderRadius: "8px",
+    marginTop: "12px"
+  }}>
+    <strong>Booking Blocked / Error:</strong> {bookingError}
+  </p>
+)}
 
           {bookingResult && (
             <div className="reason-row">
@@ -598,7 +646,7 @@ const filteredShipments = shipments.filter((shipment) => {
             </div>
           )}
         </section>
-        <section className="content">
+       <section className="content" id="booking-history">
   <h2>Retry Booking History</h2>
   <p className="subtitle">
     View delivery retries successfully recorded in TMS.
