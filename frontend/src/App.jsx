@@ -1,38 +1,47 @@
+
 import { useEffect, useState } from "react";
 import "./App.css";
+
+// Render backend URL
+const API_BASE_URL =
+  import.meta.env.VITE_API_BASE_URL ||
+  "https://dellivery-ndr-rescue-2a8y.onrender.com";
 
 function App() {
   const [summary, setSummary] = useState(null);
   const [shipments, setShipments] = useState([]);
   const [selectedAwb, setSelectedAwb] = useState("");
-const [recommendation, setRecommendation] = useState(null);
-const [recommendationError, setRecommendationError] = useState("");
-const [customerMessage, setCustomerMessage] = useState("");
-const [chatInput, setChatInput] = useState("");
-const [chatMessages, setChatMessages] = useState([]);
-const [chatError, setChatError] = useState("");
-const [chatAwb, setChatAwb] = useState("");
-const [customerReply, setCustomerReply] = useState(null);
-const [customerReplyError, setCustomerReplyError] = useState("");
-const [bookingAwb, setBookingAwb] = useState("");
-const [bookingDate, setBookingDate] = useState("");
-const [bookingSlot, setBookingSlot] = useState("morning");
-const [bookingResult, setBookingResult] = useState(null);
-const [bookingError, setBookingError] = useState("");
-const [bookingHistory, setBookingHistory] = useState([]);
-const [historyError, setHistoryError] = useState("");
-useEffect(() => {
-  loadBookingHistory();
-}, []);
+
+  const [recommendation, setRecommendation] = useState(null);
+  const [recommendationError, setRecommendationError] = useState("");
+
+  const [customerMessage, setCustomerMessage] = useState("");
+  const [customerReply, setCustomerReply] = useState(null);
+  const [customerReplyError, setCustomerReplyError] = useState("");
+
+  const [chatInput, setChatInput] = useState("");
+  const [chatMessages, setChatMessages] = useState([]);
+  const [chatError, setChatError] = useState("");
+  const [chatAwb, setChatAwb] = useState("");
+
+  const [bookingAwb, setBookingAwb] = useState("");
+  const [bookingDate, setBookingDate] = useState("");
+  const [bookingSlot, setBookingSlot] = useState("morning");
+  const [bookingResult, setBookingResult] = useState(null);
+  const [bookingError, setBookingError] = useState("");
+  const [bookingHistory, setBookingHistory] = useState([]);
+  const [historyError, setHistoryError] = useState("");
+
   const [search, setSearch] = useState("");
   const [reasonFilter, setReasonFilter] = useState("ALL");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
+  // Load dashboard data
   useEffect(() => {
     Promise.all([
-      fetch("http://localhost:8000/ndr-summary"),
-      fetch("http://localhost:8000/ndr-events"),
+      fetch(`${API_BASE_URL}/ndr-summary`),
+      fetch(`${API_BASE_URL}/ndr-events`),
     ])
       .then(async ([summaryResponse, eventsResponse]) => {
         if (!summaryResponse.ok || !eventsResponse.ok) {
@@ -55,197 +64,207 @@ useEffect(() => {
       });
   }, []);
 
+  // Load booking history
+  useEffect(() => {
+    loadBookingHistory();
+  }, []);
+
+  async function loadBookingHistory() {
+    setHistoryError("");
+
+    try {
+      const response = await fetch(`${API_BASE_URL}/retry-bookings`);
+
+      if (!response.ok) {
+        throw new Error("Could not load booking history.");
+      }
+
+      const data = await response.json();
+      setBookingHistory(data.bookings || []);
+    } catch (error) {
+      setHistoryError(error.message);
+    }
+  }
+
+  // Get shipment recommendation
+  const getRecommendation = async () => {
+    if (!selectedAwb) return;
+
+    setRecommendation(null);
+    setRecommendationError("");
+
+    try {
+      const response = await fetch(
+        `${API_BASE_URL}/shipments/${selectedAwb}/recommendation`
+      );
+
+      if (!response.ok) {
+        throw new Error("Could not get recommendation");
+      }
+
+      const data = await response.json();
+      setRecommendation(data);
+    } catch (error) {
+      setRecommendationError(error.message);
+    }
+  };
+
+  // Generate customer reply
+  const generateCustomerReply = async () => {
+    if (!customerMessage.trim()) return;
+
+    setCustomerReply(null);
+    setCustomerReplyError("");
+
+    try {
+      const response = await fetch(
+        `${API_BASE_URL}/customer-reply/response?message=${encodeURIComponent(customerMessage)}`
+      );
+
+      if (!response.ok) {
+        throw new Error("Could not generate customer response");
+      }
+
+      const data = await response.json();
+      setCustomerReply(data);
+    } catch (error) {
+      setCustomerReplyError(error.message);
+    }
+  };
+
+  // WhatsApp conversation simulator
+  const sendChatMessage = async () => {
+    if (!chatInput.trim()) {
+      setChatError("Please enter a customer message.");
+      return;
+    }
+
+    if (!chatAwb.trim()) {
+      setChatError("Please enter the shipment AWB first.");
+      return;
+    }
+
+    const message = chatInput.trim();
+    setBookingAwb(chatAwb.trim());
+
+    const lowerMessage = message.toLowerCase();
+    const today = new Date();
+    const requestedDate = new Date(today);
+
+    if (lowerMessage.includes("day after tomorrow")) {
+      requestedDate.setDate(today.getDate() + 2);
+    } else if (lowerMessage.includes("tomorrow")) {
+      requestedDate.setDate(today.getDate() + 1);
+    }
+
+    const formattedDate = [
+      requestedDate.getFullYear(),
+      String(requestedDate.getMonth() + 1).padStart(2, "0"),
+      String(requestedDate.getDate()).padStart(2, "0"),
+    ].join("-");
+
+    if (
+      lowerMessage.includes("today") ||
+      lowerMessage.includes("tomorrow") ||
+      lowerMessage.includes("day after tomorrow")
+    ) {
+      setBookingDate(formattedDate);
+    }
+
+    if (lowerMessage.includes("morning")) {
+      setBookingSlot("morning");
+    } else if (lowerMessage.includes("afternoon")) {
+      setBookingSlot("afternoon");
+    } else if (lowerMessage.includes("evening")) {
+      setBookingSlot("evening");
+    }
+
+    const isStopMessage = message.toUpperCase() === "STOP";
+
+    setChatInput("");
+    setChatError("");
+
+    try {
+      // Save STOP opt-out
+      if (isStopMessage) {
+        const params = new URLSearchParams({
+          awb: chatAwb.trim(),
+          message: "STOP",
+        });
+
+        const optOutResponse = await fetch(
+          `${API_BASE_URL}/record-opt-out?${params.toString()}`
+        );
+
+        if (!optOutResponse.ok) {
+          throw new Error("Could not save customer opt-out.");
+        }
+      }
+
+      // Generate assistant response
+      const response = await fetch(
+        `${API_BASE_URL}/customer-reply/response?message=${encodeURIComponent(message)}`
+      );
+
+      if (!response.ok) {
+        throw new Error("Could not generate a response.");
+      }
+
+      const data = await response.json();
+
+      setChatMessages((previous) => [
+        ...previous,
+        {
+          sender: "agent",
+          text: data.recommended_response,
+          action: data.recommended_action,
+        },
+      ]);
+    } catch (error) {
+      setChatError(error.message);
+    }
+  };
+
+  // Create TMS retry booking
+  const createRetryBooking = async () => {
+    if (!bookingAwb || !bookingDate || !bookingSlot) {
+      setBookingError("Please complete all booking fields.");
+      return;
+    }
+
+    setBookingResult(null);
+    setBookingError("");
+
+    try {
+      const params = new URLSearchParams({
+        awb: bookingAwb,
+        delivery_date: bookingDate,
+        slot: bookingSlot,
+      });
+
+      const response = await fetch(
+        `${API_BASE_URL}/create-retry-booking?${params.toString()}`
+      );
+
+      const data = await response.json();
+
+      if (!response.ok || !data.success) {
+        throw new Error(data.message || "Booking failed.");
+      }
+
+      setBookingResult(data);
+      await loadBookingHistory();
+    } catch (error) {
+      setBookingError(error.message);
+    }
+  };
+
   if (loading) return <h2>Loading dashboard...</h2>;
   if (error) return <h2>{error}</h2>;
 
-  const reasons = summary.reason_summary || {};
-const getRecommendation = async () => {
-  if (!selectedAwb) return;
+  const reasons = summary?.reason_summary || {};
 
-  setRecommendation(null);
-  setRecommendationError("");
-
-  try {
-    const response = await fetch(
-      `http://localhost:8000/shipments/${selectedAwb}/recommendation`
-    );
-
-    if (!response.ok) {
-      throw new Error("Could not get recommendation");
-    }
-
-    const data = await response.json();
-    setRecommendation(data);
-  } catch (error) {
-    setRecommendationError(error.message);
-  }
-};
-const generateCustomerReply = async () => {
-  if (!customerMessage.trim()) return;
-
-  setCustomerReply(null);
-  setCustomerReplyError("");
-
-  try {
-    const response = await fetch(
-      `http://localhost:8000/customer-reply/response?message=${encodeURIComponent(customerMessage)}`
-    );
-
-    if (!response.ok) {
-      throw new Error("Could not generate customer response");
-    }
-
-    const data = await response.json();
-    setCustomerReply(data);
-  } catch (error) {
-    setCustomerReplyError(error.message);
-  }
-};
- const sendChatMessage = async () => {
-  if (!chatInput.trim()) {
-    setChatError("Please enter a customer message.");
-    return;
-  }
-  if (!chatAwb.trim()) {
-    setChatError("Please enter the shipment AWB first.");
-    return;
-  }
-
-  const message = chatInput.trim();
-  setBookingAwb(chatAwb.trim());
-  const lowerMessage = message.toLowerCase();
-  const today = new Date();
-let requestedDate = new Date(today);
-
-if (lowerMessage.includes("day after tomorrow")) {
-  requestedDate.setDate(today.getDate() + 2);
-} else if (lowerMessage.includes("tomorrow")) {
-  requestedDate.setDate(today.getDate() + 1);
-}
-
-const formattedDate = [
-  requestedDate.getFullYear(),
-  String(requestedDate.getMonth() + 1).padStart(2, "0"),
-  String(requestedDate.getDate()).padStart(2, "0"),
-].join("-");
-
-if (
-  lowerMessage.includes("today") ||
-  lowerMessage.includes("tomorrow") ||
-  lowerMessage.includes("day after tomorrow")
-) {
-  setBookingDate(formattedDate);
-}
-
-if (lowerMessage.includes("morning")) {
-  setBookingSlot("morning");
-} else if (lowerMessage.includes("afternoon")) {
-  setBookingSlot("afternoon");
-} else if (lowerMessage.includes("evening")) {
-  setBookingSlot("evening");
-}
-  const isStopMessage = message.toUpperCase() === "STOP";
-
-  if (isStopMessage && !chatAwb.trim()) {
-    setChatError("Please enter the shipment AWB before processing STOP.");
-    return;
-  }
-
-
-  setChatInput("");
-  setChatError("");
-
-  try {
-    // Save STOP opt-out in the backend
-    if (isStopMessage) {
-      const params = new URLSearchParams({
-        awb: chatAwb.trim(),
-        message: "STOP",
-      });
-
-      const optOutResponse = await fetch(
-        `http://localhost:8000/record-opt-out?${params.toString()}`
-      );
-
-      if (!optOutResponse.ok) {
-        throw new Error("Could not save customer opt-out.");
-      }
-    }
-
-    // Generate the assistant response
-    const response = await fetch(
-      `http://localhost:8000/customer-reply/response?message=${encodeURIComponent(message)}`
-    );
-
-    if (!response.ok) {
-      throw new Error("Could not generate a response.");
-    }
-
-    const data = await response.json();
-
-    setChatMessages((previous) => [
-  ...previous,
-  {
-    sender: "agent",
-    text: data.recommended_response,
-    action: data.recommended_action,
-  },
-]);
-  } catch (error) {
-    setChatError(error.message);
-  }
-};
-const createRetryBooking= async () => {
-  if (!bookingAwb || !bookingDate || !bookingSlot) {
-    setBookingError("Please complete all booking fields.");
-    return;
-  }
-
-  setBookingResult(null);
-  setBookingError("");
-
-  try {
-    const params = new URLSearchParams({
-      awb: bookingAwb,
-      delivery_date: bookingDate,
-      slot: bookingSlot,
-    });
-
-    const response = await fetch(
-      `http://localhost:8000/create-retry-booking?${params.toString()}`
-    );
-
-    const data = await response.json();
-
-    if (!response.ok || !data.success) {
-      throw new Error(data.message || "Booking failed.");
-    }
-
-    setBookingResult(data);
-  } catch (error) {
-    setBookingError(error.message);
-  }
-};
-async function loadBookingHistory() {
-  setHistoryError("");
-
-  try {
-    const response = await fetch(
-      "http://localhost:8000/retry-bookings"
-    );
-
-    if (!response.ok) {
-      throw new Error("Could not load booking history.");
-    }
-
-    const data = await response.json();
-    setBookingHistory(data.bookings);
-  } catch (error) {
-    setHistoryError(error.message);
-  }
-}
-
-const filteredShipments = shipments.filter((shipment) => {
+  const filteredShipments = shipments.filter((shipment) => {
     const matchesSearch =
       shipment.awb?.toLowerCase().includes(search.toLowerCase()) ||
       shipment.brand?.toLowerCase().includes(search.toLowerCase());
@@ -260,34 +279,39 @@ const filteredShipments = shipments.filter((shipment) => {
   return (
     <div className="dashboard">
       <aside className="sidebar">
-  <div className="logo">Dellivery</div>
+        <div className="logo">Dellivery</div>
 
-  <a href="#dashboard" className="sidebar-link active">
-    Dashboard
-  </a>
+        <a href="#dashboard" className="sidebar-link active">
+          Dashboard
+        </a>
 
-  <a href="#ndr-shipments" className="sidebar-link">
-    NDR Shipments
-  </a>
+        <a href="#ndr-shipments" className="sidebar-link">
+          NDR Shipments
+        </a>
 
-  <a href="#rescue-center" className="sidebar-link">
-    Rescue Center
-  </a>
+        <a href="#rescue-center" className="sidebar-link">
+          Rescue Center
+        </a>
 
-  <a href="#retry-bookings" className="sidebar-link">
-    Retry Bookings
-  </a>
- <a href="#booking-history" className="sidebar-link">
-  Booking History
-</a>
+        <a href="#retry-bookings" className="sidebar-link">
+          Retry Bookings
+        </a>
 
-  <a href="#whatsapp-chat" className="sidebar-link">
-    WhatsApp Conversation
-  </a>
-</aside>
+        <a href="#booking-history" className="sidebar-link">
+          Booking History
+        </a>
+
+        <a href="#whatsapp-chat" className="sidebar-link">
+          WhatsApp Conversation
+        </a>
+
+        <a href="#address-correction" className="sidebar-link">
+          Address Correction
+        </a>
+      </aside>
 
       <main className="main">
-        <header className="header">
+        <header className="header" id="dashboard">
           <div>
             <h1>NDR Rescue Dashboard</h1>
             <p className="subtitle">
@@ -297,6 +321,7 @@ const filteredShipments = shipments.filter((shipment) => {
           <div className="status">● System Online</div>
         </header>
 
+        {/* Dashboard summary cards */}
         <section className="cards">
           <div className="card">
             <p>Total NDR Events</p>
@@ -319,6 +344,7 @@ const filteredShipments = shipments.filter((shipment) => {
           </div>
         </section>
 
+        {/* NDR reason breakdown */}
         <section className="content">
           <h2>NDR Reason Breakdown</h2>
           <p className="subtitle">Live data from FastAPI backend</p>
@@ -331,6 +357,7 @@ const filteredShipments = shipments.filter((shipment) => {
           ))}
         </section>
 
+        {/* Shipment management */}
         <section className="content" id="ndr-shipments">
           <h2>Shipment Management</h2>
           <p className="subtitle">
@@ -396,6 +423,8 @@ const filteredShipments = shipments.filter((shipment) => {
             </table>
           </div>
         </section>
+
+        {/* Rescue Center */}
         <section className="content" id="rescue-center">
           <h2>Rescue Center</h2>
           <p className="subtitle">
@@ -424,9 +453,7 @@ const filteredShipments = shipments.filter((shipment) => {
             </button>
           </div>
 
-          {recommendationError && (
-            <p>{recommendationError}</p>
-          )}
+          {recommendationError && <p>{recommendationError}</p>}
 
           {recommendation && (
             <div className="reason-row">
@@ -441,7 +468,9 @@ const filteredShipments = shipments.filter((shipment) => {
             </div>
           )}
         </section>
-         <section className="content">
+
+        {/* Customer Response Generator */}
+        <section className="content">
           <h2>Customer Response Generator</h2>
           <p className="subtitle">
             Understand customer messages and generate suitable WhatsApp replies.
@@ -464,9 +493,7 @@ const filteredShipments = shipments.filter((shipment) => {
             </button>
           </div>
 
-          {customerReplyError && (
-            <p>{customerReplyError}</p>
-          )}
+          {customerReplyError && <p>{customerReplyError}</p>}
 
           {customerReply && (
             <div className="reason-row">
@@ -481,106 +508,120 @@ const filteredShipments = shipments.filter((shipment) => {
               </div>
             </div>
           )}
-          </section>
+        </section>
 
-<section className="content" id="whatsapp-chat">
-  <h2>WhatsApp Customer Conversation</h2>
-  {chatAwb.trim() && (
-  <p className="subtitle">
-    Active Shipment: {chatAwb}
-  </p>
-)}
-  <p className="subtitle">
-    Simulate customer conversations and generate automated delivery responses.
-  </p>
+        {/* WhatsApp conversation simulator */}
+        <section className="content" id="whatsapp-chat">
+          <h2>WhatsApp Customer Conversation</h2>
 
-  <div style={{
-    background: "#111225",
-    borderRadius: "12px",
-    padding: "20px",
-    minHeight: "220px",
-    marginTop: "20px"
-  }}>
-    {chatMessages.length === 0 && (
-      <p className="subtitle">
-        No messages yet. Start a customer conversation.
-      </p>
-    )}
+          {chatAwb.trim() && (
+            <p className="subtitle">Active Shipment: {chatAwb}</p>
+          )}
 
-    {chatMessages.map((message, index) => (
-      <div
-        key={index}
-        style={{
-          display: "flex",
-          justifyContent:
-            message.sender === "customer" ? "flex-start" : "flex-end",
-          marginBottom: "15px"
-        }}
-      >
-        <div style={{
-          background:
-            message.sender === "customer" ? "#292542" : "#245c49",
-          padding: "12px 16px",
-          borderRadius: "12px",
-          maxWidth: "75%"
-        }}>
-          <small>
-            {message.sender === "customer" ? "Customer" : "Dellivery Assistant"}
-          </small>
-          <p style={{ marginTop: "6px" }}>{message.text}</p>
-          {message.action && (
-  <p style={{
-    marginTop: "10px",
-    fontSize: "12px",
-    color: "#c4b5fd",
-    fontWeight: "bold"
-  }}>
-    Recommended Action: {message.action.replaceAll("_", " ")}
-  </p>
-)}
-{message.action === "PREPARE_RETRY_BOOKING" && (
-  <p style={{
-    marginTop: "8px",
-    fontSize: "12px",
-    color: "#6ee7b7"
-  }}>
-    Booking details prepared. Please review the AWB, date and slot
-    in the Retry Booking section before confirming.
-  </p>
-)}
-        </div>
-      </div>
-    ))}
-  </div>
-  <div className="filters">
-  <input
-    type="text"
-    placeholder="Enter shipment AWB (e.g. DLV508D100001)"
-    value={chatAwb}
-    onChange={(e) => setChatAwb(e.target.value)}
-  />
-</div>
+          <p className="subtitle">
+            Simulate customer conversations and generate automated delivery responses.
+          </p>
 
+          <div
+            style={{
+              background: "#111225",
+              borderRadius: "12px",
+              padding: "20px",
+              minHeight: "220px",
+              marginTop: "20px",
+            }}
+          >
+            {chatMessages.length === 0 && (
+              <p className="subtitle">
+                No messages yet. Start a customer conversation.
+              </p>
+            )}
 
-<div className="filters">
-    <input
-      type="text"
-      placeholder="Type customer message..."
-      value={chatInput}
-      onChange={(e) => setChatInput(e.target.value)}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") sendChatMessage();
-      }}
-    />
+            {chatMessages.map((message, index) => (
+              <div
+                key={index}
+                style={{
+                  display: "flex",
+                  justifyContent:
+                    message.sender === "customer" ? "flex-start" : "flex-end",
+                  marginBottom: "15px",
+                }}
+              >
+                <div
+                  style={{
+                    background:
+                      message.sender === "customer" ? "#292542" : "#245c49",
+                    padding: "12px 16px",
+                    borderRadius: "12px",
+                    maxWidth: "75%",
+                  }}
+                >
+                  <small>
+                    {message.sender === "customer"
+                      ? "Customer"
+                      : "Dellivery Assistant"}
+                  </small>
 
-    <button onClick={sendChatMessage}>
-      Send Message
-    </button>
-  </div>
+                  <p style={{ marginTop: "6px" }}>{message.text}</p>
 
-  {chatError && <p>{chatError}</p>}
-</section>
-         <section className="content" id="retry-bookings">
+                  {message.action && (
+                    <p
+                      style={{
+                        marginTop: "10px",
+                        fontSize: "12px",
+                        color: "#c4b5fd",
+                        fontWeight: "bold",
+                      }}
+                    >
+                      Recommended Action: {message.action.replaceAll("_", " ")}
+                    </p>
+                  )}
+
+                  {message.action === "PREPARE_RETRY_BOOKING" && (
+                    <p
+                      style={{
+                        marginTop: "8px",
+                        fontSize: "12px",
+                        color: "#6ee7b7",
+                      }}
+                    >
+                      Booking details prepared. Please review the AWB, date and
+                      slot in the Retry Booking section before confirming.
+                    </p>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="filters">
+            <input
+              type="text"
+              placeholder="Enter shipment AWB (e.g. DLV508D100001)"
+              value={chatAwb}
+              onChange={(e) => setChatAwb(e.target.value)}
+            />
+          </div>
+
+          <div className="filters">
+            <input
+              type="text"
+              placeholder="Type customer message..."
+              value={chatInput}
+              onChange={(e) => setChatInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") sendChatMessage();
+              }}
+            />
+
+            <button onClick={sendChatMessage}>Send Message</button>
+          </div>
+
+          {chatError && <p>{chatError}</p>}
+        </section>
+
+        {/* TMS Retry Booking */}
+        <section className="content" id="retry-bookings">
           <h2>TMS Retry Booking</h2>
           <p className="subtitle">
             Schedule a new delivery attempt directly through the TMS.
@@ -609,143 +650,192 @@ const filteredShipments = shipments.filter((shipment) => {
               <option value="evening">Evening</option>
             </select>
 
-            <button onClick={createRetryBooking}>
-              Book Retry
-            </button>
+            <button onClick={createRetryBooking}>Book Retry</button>
           </div>
 
           {bookingError && (
-  <p style={{
-    color: "#fca5a5",
-    background: "#3b1f2b",
-    padding: "12px",
-    borderRadius: "8px",
-    marginTop: "12px"
-  }}>
-    <strong>Booking Blocked / Error:</strong> {bookingError}
-  </p>
-)}
+            <p
+              style={{
+                color: "#fca5a5",
+                background: "#3b1f2b",
+                padding: "12px",
+                borderRadius: "8px",
+                marginTop: "12px",
+              }}
+            >
+              <strong>Booking Blocked / Error:</strong> {bookingError}
+            </p>
+          )}
 
           {bookingResult && (
             <div className="reason-row">
               <div>
                 <strong>Booking Successful!</strong>
-                <p className="subtitle">
-                  AWB: {bookingResult.awb}
-                </p>
-                <p>
-                  Date: {bookingResult.delivery_date}
-                </p>
-                <p>
-                  Slot: {bookingResult.slot}
-                </p>
-                <p>
-                  TMS Status: {bookingResult.tms_status}
-                </p>
+                <p className="subtitle">AWB: {bookingResult.awb}</p>
+                <p>Date: {bookingResult.delivery_date}</p>
+                <p>Slot: {bookingResult.slot}</p>
+                <p>TMS Status: {bookingResult.tms_status}</p>
               </div>
             </div>
           )}
         </section>
-       <section className="content address-section" id="address-correction">
-  <div className="address-heading">
-    <div>
-      <span className="address-eyebrow">SHIPMENT MANAGEMENT</span>
-      <h2>Address Correction</h2>
-      <p className="subtitle">
-        Update delivery details and verify courier serviceability instantly.
-      </p>
-    </div>
-    <span className="address-tag">TMS Integration</span>
-  </div>
 
-  <div className="address-card">
-    <div className="address-card-heading">
-      <div>
-        <h3>Delivery Address Details</h3>
-        <p>Enter the customer's corrected delivery information.</p>
-      </div>
-      <span className="address-icon">⌖</span>
-    </div>
+        {/* Booking History */}
+        <section className="content" id="booking-history">
+          <h2>Booking History</h2>
 
-    <form
-      className="address-form"
-      onSubmit={async (event) => {
-        event.preventDefault();
+          {historyError && <p>{historyError}</p>}
 
-        const form = event.currentTarget;
-        const formData = new FormData(form);
-        const awb = formData.get("awb");
+          {bookingHistory.length === 0 ? (
+            <p className="subtitle">No booking history available.</p>
+          ) : (
+            <div className="table-wrapper">
+              <table>
+                <thead>
+                  <tr>
+                    <th>AWB Number</th>
+                    <th>Delivery Date</th>
+                    <th>Slot</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {bookingHistory.map((booking, index) => (
+                    <tr key={booking.id || booking.awb || index}>
+                      <td>{booking.awb}</td>
+                      <td>{booking.delivery_date}</td>
+                      <td>{booking.slot}</td>
+                      <td>{booking.tms_status || booking.status || "Recorded"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
 
-        const address = {
-          line1: formData.get("line1"),
-          landmark: formData.get("landmark"),
-          city: formData.get("city"),
-          pincode: formData.get("pincode")
-        };
+        {/* Address Correction */}
+        <section
+          className="content address-section"
+          id="address-correction"
+        >
+          <div className="address-heading">
+            <div>
+              <span className="address-eyebrow">SHIPMENT MANAGEMENT</span>
+              <h2>Address Correction</h2>
+              <p className="subtitle">
+                Update delivery details and verify courier serviceability instantly.
+              </p>
+            </div>
+            <span className="address-tag">TMS Integration</span>
+          </div>
 
-        try {
-          const response = await fetch(
-            `http://localhost:8000/update-shipment-address?awb=${encodeURIComponent(awb)}`,
-            {
-              method: "POST",
-              headers: {
-                "Content-Type": "application/json"
-              },
-              body: JSON.stringify(address)
-            }
-          );
+          <div className="address-card">
+            <div className="address-card-heading">
+              <div>
+                <h3>Delivery Address Details</h3>
+                <p>Enter the customer's corrected delivery information.</p>
+              </div>
+              <span className="address-icon">⌖</span>
+            </div>
 
-          const data = await response.json();
+            <form
+              className="address-form"
+              onSubmit={async (event) => {
+                event.preventDefault();
 
-          alert(data.message || "Address update completed.");
+                const form = event.currentTarget;
+                const formData = new FormData(form);
+                const awb = formData.get("awb");
 
-          if (data.success) form.reset();
-        } catch (error) {
-          alert("Could not connect to the backend.");
-        }
-      }}
-    >
-      <div className="address-field full-width">
-        <label>Shipment AWB</label>
-        <input name="awb" placeholder="Enter shipment AWB number" required />
-      </div>
+                const address = {
+                  line1: formData.get("line1"),
+                  landmark: formData.get("landmark"),
+                  city: formData.get("city"),
+                  pincode: formData.get("pincode"),
+                };
 
-      <div className="address-field">
-        <label>House Number & Street</label>
-        <input name="line1" placeholder="e.g. 12 Test Street" required />
-      </div>
+                try {
+                  const response = await fetch(
+                    `${API_BASE_URL}/update-shipment-address?awb=${encodeURIComponent(awb)}`,
+                    {
+                      method: "POST",
+                      headers: {
+                        "Content-Type": "application/json",
+                      },
+                      body: JSON.stringify(address),
+                    }
+                  );
 
-      <div className="address-field">
-        <label>Landmark</label>
-        <input name="landmark" placeholder="e.g. Near City Park" required />
-      </div>
+                  const data = await response.json();
 
-      <div className="address-field">
-        <label>City</label>
-        <input name="city" placeholder="e.g. Hyderabad" required />
-      </div>
+                  alert(data.message || "Address update completed.");
 
-      <div className="address-field">
-        <label>PIN Code</label>
-        <input
-          name="pincode"
-          placeholder="Enter 6-digit PIN code"
-          pattern="[0-9]{6}"
-          maxLength="6"
-          title="Enter a valid 6-digit pincode"
-          required
-        />
-      </div>
+                  if (data.success) form.reset();
+                } catch (error) {
+                  alert("Could not connect to the backend.");
+                }
+              }}
+            >
+              <div className="address-field full-width">
+                <label>Shipment AWB</label>
+                <input
+                  name="awb"
+                  placeholder="Enter shipment AWB number"
+                  required
+                />
+              </div>
 
-      <div className="address-submit full-width">
-        <button type="submit">
-          Validate & Update Address <span>→</span>
-        </button>
-        <p>Address is verified with TMS before the update is submitted.</p>
-      </div>
-    </form>
-  </div>
-</section>
+              <div className="address-field">
+                <label>House Number & Street</label>
+                <input
+                  name="line1"
+                  placeholder="e.g. 12 Test Street"
+                  required
+                />
+              </div>
+
+              <div className="address-field">
+                <label>Landmark</label>
+                <input
+                  name="landmark"
+                  placeholder="e.g. Near City Park"
+                  required
+                />
+              </div>
+
+              <div className="address-field">
+                <label>City</label>
+                <input
+                  name="city"
+                  placeholder="e.g. Hyderabad"
+                  required
+                />
+              </div>
+
+              <div className="address-field">
+                <label>PIN Code</label>
+                <input
+                  name="pincode"
+                  placeholder="Enter 6-digit PIN code"
+                  pattern="[0-9]{6}"
+                  maxLength="6"
+                  title="Enter a valid 6-digit pincode"
+                  required
+                />
+              </div>
+
+              <div className="address-submit full-width">
+                <button type="submit">
+                  Validate & Update Address <span>→</span>
+                </button>
+                <p>
+                  Address is verified with TMS before the update is submitted.
+                </p>
+              </div>
+            </form>
+          </div>
+        </section>
       </main>
     </div>
   );
