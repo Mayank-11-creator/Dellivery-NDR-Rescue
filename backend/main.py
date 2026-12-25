@@ -1,3 +1,4 @@
+
 from fastapi import FastAPI
 import json
 from pathlib import Path
@@ -18,7 +19,10 @@ TMS_API_KEY = os.getenv("TMS_API_KEY")
 app = FastAPI(title="Dellivery NDR Rescue")
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
+    allow_origins=[
+        "http://localhost:5173",
+        "https://dellivery-ndr-rescue-nu.vercel.app",
+    ],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -38,6 +42,7 @@ NDR_FILE = BASE_DIR / "ndr_events_public.jsonl"
 REMINDER_FILE = BASE_DIR / "reminder_status.json"
 OPT_OUT_FILE = BASE_DIR / "opt_outs.json"
 RETRY_FILE = BASE_DIR / "retry_bookings.json"
+
 
 @app.get("/")
 def home():
@@ -201,6 +206,8 @@ async def get_tms_ndr():
             else None
         )
     }
+
+
 def get_rescue_recommendation(reason_code):
     recommendations = {
         "CUSTOMER_NOT_REACHABLE": {
@@ -242,6 +249,8 @@ def ndr_recommendation(reason_code: str):
         "reason_code": reason_code,
         "recommendation": recommendation
     }
+
+
 @app.get("/shipments/{awb}/recommendation")
 def shipment_recommendation(awb: str):
     shipment = get_shipment(awb)
@@ -261,6 +270,8 @@ def shipment_recommendation(awb: str):
         "reason_code": reason_code,
         "recommendation": recommendation
     }
+
+
 def understand_customer_reply(message: str):
     message = message.lower().strip()
     message = message.strip(" .,!?:;")
@@ -328,6 +339,7 @@ def understand_customer_reply(message: str):
 
     return "UNKNOWN"
 
+
 @app.get("/customer-reply")
 def customer_reply(message: str):
     intent = understand_customer_reply(message)
@@ -336,6 +348,8 @@ def customer_reply(message: str):
         "customer_message": message,
         "detected_intent": intent
     }
+
+
 def get_customer_response(intent: str):
     responses = {
         "OPT_OUT": "You have been opted out of delivery messages.",
@@ -349,6 +363,8 @@ def get_customer_response(intent: str):
         intent,
         "Our operations team will assist you shortly."
     )
+
+
 @app.get("/customer-reply/response")
 def customer_reply_response(message: str):
     intent = understand_customer_reply(message)
@@ -371,6 +387,8 @@ def customer_reply_response(message: str):
             "ESCALATE_TO_OPERATIONS"
         )
     }
+
+
 def validate_delivery_slot(delivery_date: str, slot: str):
     try:
         selected_date = date.fromisoformat(delivery_date)
@@ -390,9 +408,13 @@ def validate_delivery_slot(delivery_date: str, slot: str):
         return {"valid": False, "message": "Choose morning, afternoon, or evening."}
 
     return {"valid": True, "message": "Delivery slot is valid."}
+
+
 @app.get("/validate-delivery-slot")
 def validate_delivery_slot_api(delivery_date: str, slot: str):
     return validate_delivery_slot(delivery_date, slot)
+
+
 def create_retry_booking(awb: str, delivery_date: str, slot: str):
     # Prevent retry booking if the customer has opted out.
     if OPT_OUT_FILE.exists():
@@ -406,6 +428,7 @@ def create_retry_booking(awb: str, delivery_date: str, slot: str):
             "success": False,
             "message": "Booking blocked. Customer has opted out using STOP."
         }
+
     if not TMS_BASE_URL or not TMS_API_KEY:
         return {
             "success": False,
@@ -523,9 +546,13 @@ def create_retry_booking(awb: str, delivery_date: str, slot: str):
         "slot": slot,
         "tms_status": response.status_code
     }
+
+
 @app.get("/create-retry-booking")
 def create_retry_booking_api(awb: str, delivery_date: str, slot: str):
     return create_retry_booking(awb, delivery_date, slot)
+
+
 @app.get("/handle-no-reply")
 def handle_no_reply(awb: str):
     if OPT_OUT_FILE.exists():
@@ -538,6 +565,7 @@ def handle_no_reply(awb: str):
                 "action": "OPTED_OUT",
                 "message": "Customer opted out. Do not send further messages."
             }
+
     if REMINDER_FILE.exists():
         with open(REMINDER_FILE, "r", encoding="utf-8") as file:
             records = json.load(file)
@@ -583,6 +611,8 @@ def handle_no_reply(awb: str):
         "action": "SEND_ONE_REMINDER",
         "message": "Send one reminder to the customer."
     }
+
+
 @app.get("/record-opt-out")
 def record_opt_out(awb: str, message: str):
     if message.strip().upper() != "STOP":
@@ -613,6 +643,8 @@ def record_opt_out(awb: str, message: str):
         "awb": awb,
         "message": "Customer has been opted out of delivery messages."
     }
+
+
 @app.get("/retry-bookings")
 def get_retry_bookings():
     if RETRY_FILE.exists():
@@ -625,6 +657,8 @@ def get_retry_bookings():
         "total_bookings": len(bookings),
         "bookings": bookings
     }
+
+
 @app.post("/update-shipment-address")
 def update_shipment_address(awb: str, payload: dict):
     # Check required address fields.
@@ -713,7 +747,7 @@ def update_shipment_address(awb: str, payload: dict):
         "Idempotency-Key": idempotency_key
     }
 
-        # Step 4: Update the address in TMS with safe retries.
+    # Step 4: Update the address in TMS with safe retries.
     max_attempts = 3
 
     for attempt in range(max_attempts):
